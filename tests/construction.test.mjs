@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../mountain.mjs',import.meta.url),'utf8');
-const start=source.indexOf('function distance('),end=source.indexOf('function refreshDraft()',start);
+const start=source.indexOf('function distance('),end=source.indexOf('const collisionMarks=',start);
+assert.ok(start>=0&&end>start,'Geometry test boundaries must exist');
 const ctx=vm.createContext({H:(x,z)=>-z*.2,route:p=>[-8,-18+59*p],supports:[],lifts:[]});vm.runInContext(source.slice(start,end),ctx);
 const run=s=>vm.runInContext(s,ctx);
 test('distance to segment and endpoints',()=>{assert.equal(run('distance(5,3,{x:0,z:0},{x:10,z:0})'),3);assert.equal(run('distance(-3,0,{x:0,z:0},{x:10,z:0})'),3)});
