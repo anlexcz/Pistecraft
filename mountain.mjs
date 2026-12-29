@@ -45,7 +45,7 @@ const pointers=new Map();let tap=null;host.onpointerdown=e=>{if(pointers.size===
 let mode='pan',points=[];
 const tools=document.querySelectorAll('[data-mode]'),clear=document.querySelector('#clear');
 function reset(){for(const o of [...selection.children]){selection.remove(o);o.geometry.dispose();o.material.dispose()}points=[]}
-function message(){status.textContent=mode==='pan'?'PC-04A · Pohyb mapy':mode==='inspect'?'Klepni na terén pro výběr místa':mode==='piste'?'Sjezdovka: vyber průchozí body (zatím náhled)':'Lanovka: vyber dvě stanice (zatím náhled)'}
+function message(){status.textContent=mode==='pan'?'PC-04B · Pohyb mapy':mode==='inspect'?'Klepni na terén pro výběr místa':mode==='piste'?'Sjezdovka: vyber průchozí body (zatím náhled)':'Lanovka: vyber dvě stanice (zatím náhled)'}
 for(const b of tools)b.onclick=()=>{mode=b.dataset.mode;reset();for(const t of tools)t.setAttribute('aria-pressed',String(t===b));message()};
 clear.onclick=()=>{reset();message()};
 function pick(e){const r=host.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);const hit=ray.intersectObject(ground)[0];if(!hit)return;const p=hit.point.clone();if(mode==='inspect'||(mode==='lift'&&points.length===2))reset();points.push(p);
@@ -53,4 +53,11 @@ const marker=new T.Mesh(new T.SphereGeometry(.65,8,6),new T.MeshBasicMaterial({c
 if(points.length>1){const a=points.at(-2),b=points.at(-1),n=Math.max(2,Math.ceil(a.distanceTo(b)*2)),v=[];for(let i=0;i<=n;i++){let q=a.clone().lerp(b,i/n);q.y=mode==='lift'?q.y+3:H(q.x,q.z)+.2;v.push(q)}selection.add(new T.Line(new T.BufferGeometry().setFromPoints(v),new T.LineBasicMaterial({color:0xff9d36,depthTest:false})))}
 const slope=Math.atan(Math.hypot(H(p.x+.5,p.z)-H(p.x-.5,p.z),H(p.x,p.z+.5)-H(p.x,p.z-.5)))*180/Math.PI;
 status.textContent='Bod '+points.length+' · X '+p.x.toFixed(1)+' / Z '+p.z.toFixed(1)+' · výška '+p.y.toFixed(1)+' · sklon '+slope.toFixed(1)+'°'}
-message();requestAnimationFrame(frame);
+const overlay=document.querySelector('#overlay'),legend=document.querySelector('#legend');
+const normalColors=geo.attributes.color.array.slice(), slopeColors=new Float32Array(normalColors.length), heightColors=new Float32Array(normalColors.length);
+const slopeStops=[0x63b879,0x459ad6,0xe5b94b,0xd75a49,0x51436b],heightStops=[0x294e78,0x429ca7,0x83bb83,0xe5c77e,0xf7f1df];
+let minH=Infinity,maxH=-Infinity;for(let i=0;i<pos.count;i++){minH=Math.min(minH,pos.getY(i));maxH=Math.max(maxH,pos.getY(i))}
+for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),deg=Math.atan(Math.hypot(H(x+.5,z)-H(x-.5,z),H(x,z+.5)-H(x,z-.5)))*180/Math.PI;const k=deg<10?0:deg<20?1:deg<30?2:deg<40?3:4;const h=Math.min(4,Math.floor(5*(pos.getY(i)-minH)/(maxH-minH||1)));new T.Color(slopeStops[k]).toArray(slopeColors,i*3);new T.Color(heightStops[h]).toArray(heightColors,i*3)}
+const originalMaterial=ground.material, analysisMaterial=new T.MeshBasicMaterial({vertexColors:true});
+function showOverlay(){const v=overlay.value;geo.attributes.color.array.set(v==='slope'?slopeColors:v==='height'?heightColors:normalColors);geo.attributes.color.needsUpdate=true;ground.material=v==='normal'?originalMaterial:analysisMaterial;legend.replaceChildren();legend.hidden=v==='normal';if(v==='normal')return;const labels=v==='slope'?['0–10°','10–20°','20–30°','30–40°','40° a více']:heightStops.map((_,i)=>{const a=minH+(maxH-minH)*i/5,b=minH+(maxH-minH)*(i+1)/5;return a.toFixed(1)+'–'+b.toFixed(1)});const palette=v==='slope'?slopeStops:heightStops;for(let i=0;i<5;i++){const item=document.createElement('span'),sw=document.createElement('i');sw.style.background='#'+palette[i].toString(16).padStart(6,'0');item.append(sw,document.createTextNode(labels[i]));legend.append(item)}}
+overlay.onchange=showOverlay;showOverlay();message();requestAnimationFrame(frame);
