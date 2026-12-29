@@ -1,0 +1,32 @@
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+const host=document.querySelector('#map'), status=document.querySelector('#status');
+const scene=new T.Scene();scene.background=new T.Color(0x9db9ca);
+const camera=new T.OrthographicCamera(-50,50,50,-50,.1,500);
+const renderer=new T.WebGLRenderer({antialias:false});host.append(renderer.domElement);
+const H=(x,z)=>3+26*Math.exp(-((x+8)**2/420+(z+18)**2/650))+18*Math.exp(-((x-30)**2/250+(z+30)**2/350))+2*Math.sin(x*.15)*Math.cos(z*.13);
+const route=p=>[ -8+5*Math.sin(p*6),-18+59*p ];
+const geo=new T.PlaneGeometry(110,110,110,110);geo.rotateX(-Math.PI/2);
+const pos=geo.attributes.position,colors=[];
+for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,H(x,z));let p=(z+18)/59, trail=p>=0&&p<=1&&Math.abs(x-route(p)[0])<5;let col=new T.Color(trail?0xf9fcff:0xdce9f2);col.multiplyScalar(.96+.04*Math.sin(x*13+z*17));colors.push(col.r,col.g,col.b)}
+geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();scene.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})));
+scene.add(new T.HemisphereLight(0xffffff,0x8294aa,2));const sun=new T.DirectionalLight(0xfff5dc,2);sun.position.set(-45,70,25);scene.add(sun);
+const mats=new Map();function mat(c){if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,flatShading:true}));return mats.get(c)}
+const cube=new T.BoxGeometry(1,1,1),cone=new T.ConeGeometry(1,1,5);
+function box(parent,x,y,z,w,h,d,c,shape=cube){const m=new T.Mesh(shape,mat(c));m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m}
+let seed=42;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+for(let i=0;i<320;i++){let x=rand()*104-52,z=rand()*104-52,p=(z+18)/59;if(p>=-.08&&p<=1.08&&(Math.abs(x-route(p)[0])<8||Math.abs(x-5)<5))continue;let y=H(x,z),s=.7+rand()*.8;box(scene,x,y+s*.5,z,.35,s,.35,0x72583e);for(let j=0;j<3;j++){box(scene,x,y+s*(1.4+j*.75),z,s*(1.5-j*.35),s*1.8,s*(1.5-j*.35),0x315e50,cone);box(scene,x,y+s*(1.8+j*.75),z,s*(1.15-j*.25),s*1.15,s*(1.15-j*.25),0xeaf4fa,cone)}}
+function station(x,z){let y=H(x,z);box(scene,x,y+1,z,5,2,4,0x795b43);box(scene,x,y+2.2,z,5.6,.5,4.6,0xf5faff)}
+station(5,41);station(5,-18);
+const cableY=z=>H(5,z)+4;
+for(let z=-18;z<=41;z+=9){let y=H(5,z);box(scene,5,y+2,z,.4,4,.4,0x536777);box(scene,5,y+4,z,3,.25,.35,0x536777)}
+for(const x of [4,6]){let pts=[];for(let z=-18;z<=41;z++)pts.push(new T.Vector3(x,cableY(z),z));scene.add(new T.Line(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0x344653})))}
+const palette=[0xe34c43,0x326bb1,0xe3ad38,0x8357a5];
+function person(parent,x,y,z,i){box(parent,x,y+.55,z,.36,.65,.3,palette[i%4]);box(parent,x,y+1,z,.28,.28,.28,0x344653)}
+const chairs=[];for(let i=0;i<24;i++){let o=new T.Group();scene.add(o);box(o,0,-.8,0,1.3,.16,.55,0x485b69);box(o,0,-.3,0,.1,1,.1,0x485b69);if(i<12){person(o,-.32,-1,0,i);person(o,.32,-1,0,i+1)}chairs.push(o)}
+const skiers=[];for(let i=0;i<75;i++){let o=new T.Group();scene.add(o);person(o,0,0,0,i);for(let x of [-.18,.18])box(o,x,.05,0,.09,.08,1.15,0x344653);skiers.push({o,phase:rand(),speed:.018+rand()*.013,lane:(rand()-.5)*5})}
+let az=Math.PI/4,zoom=1,paused=false,t=0,last=0,target=new T.Vector3(0,10,0);
+function view(){let w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(Math.max(1,Math.floor(w*.8)),Math.max(1,Math.floor(h*.8)),false);let a=w/h,s=65/zoom;camera.left=-s*Math.max(1,a);camera.right=-camera.left;camera.top=s*Math.max(1,1/a);camera.bottom=-camera.top;camera.position.copy(target).add(new T.Vector3(Math.sin(az)*100,95,Math.cos(az)*100));camera.lookAt(target);camera.updateProjectionMatrix()}
+new ResizeObserver(view).observe(host);view();
+function frame(now){let dt=Math.min(.05,(now-last)/1000||0);last=now;if(!paused)t+=dt;skiers.forEach(({o,phase,speed,lane},i)=>{let p=(phase+t*speed)%1,[x,z]=route(p);x+=lane+Math.sin(p*45+i)*1.3;o.position.set(x,H(x,z)+.08,z);o.rotation.y=Math.atan2(5*6*Math.cos(p*6)+58.5*Math.cos(p*45+i),59)});chairs.forEach((o,i)=>{let p=(t*.025+i%12/12)%1,z=i<12?41-59*p:-18+59*p;o.position.set(i<12?4:6,cableY(z),z)});renderer.render(scene,camera);requestAnimationFrame(frame)}
+document.querySelector('#rotate').onclick=()=>{az+=Math.PI/2;view()};function scale(v){zoom=Math.max(.6,Math.min(5,zoom*v));view()}document.querySelector('#zoom').onclick=()=>scale(1.25);document.querySelector('#out').onclick=()=>scale(.8);document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Pokračovat':'Pauza'};
+const pointers=new Map();host.onpointerdown=e=>{host.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY])};host.onpointermove=e=>{if(!pointers.has(e.pointerId))return;let old=pointers.get(e.pointerId),other=[...pointers].find(([id])=>id!==e.pointerId)?.[1];if(other){let a=Math.hypot(old[0]-other[0],old[1]-other[1]),b=Math.hypot(e.clientX-other[0],e.clientY-other[1]);if(a>5)scale(b/a)}else{let dx=(e.clientX-old[0])*130/host.clientHeight/zoom,dz=(e.clientY-old[1])*180/host.clientHeight/zoom;target.x-=dx*Math.cos(az)-dz*Math.sin(az);target.z-= -dx*Math.sin(az)-dz*Math.cos(az);view()}pointers.set(e.pointerId,[e.clientX,e.clientY])};host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>pointers.delete(e.pointerId);host.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001))};status.textContent='PC-02 · WebGL · 75 lyžařů · demonstrační provoz';requestAnimationFrame(frame);
