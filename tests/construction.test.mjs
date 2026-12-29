@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const source=fs.readFileSync(new URL('../mountain.mjs',import.meta.url),'utf8');
+const start=source.indexOf('function distance('),end=source.indexOf('function refreshDraft()',start);
+const ctx=vm.createContext({H:(x,z)=>-z*.2,route:p=>[-8,-18+59*p],supports:[],lifts:[]});vm.runInContext(source.slice(start,end),ctx);
+const run=s=>vm.runInContext(s,ctx);
+test('distance to segment and endpoints',()=>{assert.equal(run('distance(5,3,{x:0,z:0},{x:10,z:0})'),3);assert.equal(run('distance(-3,0,{x:0,z:0},{x:10,z:0})'),3)});
+test('corridor includes boundary',()=>{assert.equal(run('corridor(5,2,[{x:0,z:0},{x:10,z:0}],4)'),true);assert.equal(run('corridor(5,2.1,[{x:0,z:0},{x:10,z:0}],4)'),false)});
+test('piste rejects uphill and out of bounds',()=>{assert.match(run('pisteError([{x:0,z:0},{x:0,z:10}],4,{length:100,drop:-20,up:20})'),/Minimální/);assert.match(run('pisteError([{x:89,z:0},{x:89,z:10}],4,{length:100,drop:20,up:0})'),/mapu/)});
+test('piste rejects existing support',()=>{assert.match(run('pisteError([{x:5,z:35},{x:5,z:45}],4,{length:100,drop:20,up:0})'),/podpěry/)});
+test('valid downhill route',()=>{assert.equal(run('pisteError([{x:30,z:0},{x:30,z:10}],4,{length:100,drop:20,up:0})'),'')});
